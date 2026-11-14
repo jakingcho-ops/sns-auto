@@ -6,7 +6,7 @@
 
 ## 1. Meta 앱 만들기
 
-**https://developers.facebook.com/apps/** 에 접속합니다.
+**https://developers.facebook.com/apps/creation/** 에 접속합니다.
 
 1. **"Create App"** 버튼 클릭
 2. **"Access the Threads API"** use case 선택
