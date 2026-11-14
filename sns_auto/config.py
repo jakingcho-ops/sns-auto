@@ -112,6 +112,22 @@ def get_naver_refresh_token() -> Optional[str]:
     return get_env("NAVER_REFRESH_TOKEN")
 
 
+def get_discord_bot_token() -> Optional[str]:
+    """Discord 봇 토큰을 반환합니다."""
+    return get_env("DISCORD_BOT_TOKEN")
+
+
+def get_discord_channel_id() -> Optional[int]:
+    """Discord 지정 채널 ID를 정수로 반환합니다."""
+    value = get_env("DISCORD_CHANNEL_ID")
+    if not value:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 # 모듈 상단에서 바로 접근할 수 있는 변수 (모듈 로드 후 사용 가능)
 # 함수 호출이 더 안전하지만, 편의를 위해 변수로도 제공
 # 참고: 모듈 임포트 시점에 .env가 이미 로드되어 있어야 함
