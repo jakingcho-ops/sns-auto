@@ -9,9 +9,14 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from sns_auto.config import get_discord_bot_token, get_discord_channel_id
+from sns_auto.config import (
+    discord_auto_reply_enabled,
+    get_discord_bot_token,
+    get_discord_channel_id,
+)
 
 MAX_MESSAGE_LENGTH = 2000
+AUTO_REPLY_COOLDOWN_SECONDS = 30
 
 
 def validate_draft(text: str) -> str:
@@ -30,7 +35,24 @@ def build_preview(text: str) -> str:
     return f"[미리보기 — 아직 전송되지 않음]\n\n{validate_draft(text)}"
 
 
+def make_local_character_reply(message: str) -> str:
+    """외부 AI나 네트워크 없이 만드는 짧은 독창적 캐릭터풍 반응."""
+    text = message.strip()
+    if not text:
+        return "오오! 무슨 이야기인지 조금만 더 들려줘!"
+    if any(word in text for word in ("고마워", "감사", "땡큐")):
+        return "헤헤, 마음이 몽글몽글해졌어! 또 같이 이야기하자!"
+    if any(word in text for word in ("안녕", "하이", "반가")):
+        return "오오, 반가워! 오늘은 어떤 이야기를 해볼까?"
+    if any(word in text for word in ("힘들", "속상", "슬퍼", "우울")):
+        return "으으, 그런 일이 있었구나. 여기서 잠깐 쉬어가도 괜찮아!"
+    if "?" in text or "？" in text:
+        return "으음, 같이 생각해보자! 어떤 점이 제일 궁금해?"
+    return "오오, 그 이야기 더 들려줘! 다음엔 어떻게 됐어?"
+
+
 def create_bot():
+
     """discord.py 클라이언트를 구성합니다. 실행 시에만 라이브러리가 필요합니다."""
     try:
         import discord
@@ -47,9 +69,12 @@ def create_bot():
     if not channel_id:
         raise RuntimeError("DISCORD_CHANNEL_ID가 올바르지 않습니다. .env를 확인해주세요.")
 
-    # No message/member content intent: bot only uses slash commands and sends to the configured channel.
+    auto_reply_enabled = discord_auto_reply_enabled()
     intents = discord.Intents.none()
     intents.guilds = True
+    if auto_reply_enabled:
+        # Required for ordinary guild message content. Enable this intent in Developer Portal too.
+        intents.message_content = True
 
     class ApprovalBot(discord.Client):
         def __init__(self):
@@ -57,18 +82,58 @@ def create_bot():
             self.tree = app_commands.CommandTree(self)
             # Keep distinct drafts per author so one draft cannot overwrite another.
             self.pending_drafts: dict[tuple[int, str], str] = {}
+            self.last_auto_reply_at: dict[int, float] = {}
 
         async def setup_hook(self):
             await self.tree.sync()
 
+        async def on_message(self, message: discord.Message):
+            if not auto_reply_enabled:
+                return
+            if message.author.bot or message.webhook_id is not None:
+                return
+            if message.guild is None or message.channel.id != channel_id:
+                return
+            if not message.content.strip():
+                return
+
+            now = __import__("time").monotonic()
+            previous = self.last_auto_reply_at.get(message.author.id, 0.0)
+            if now - previous < AUTO_REPLY_COOLDOWN_SECONDS:
+                return
+
+            reply = make_local_character_reply(message.content)
+            try:
+                await message.reply(
+                    reply,
+                    mention_author=False,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.HTTPException:
+                # Do not retry: the send outcome can be uncertain.
+                return
+            self.last_auto_reply_at[message.author.id] = now
+
     bot = ApprovalBot()
+
+    def channel_mismatch_message(actual_channel_id: int) -> str:
+        """현재 채널이 설정 채널과 다를 때 안전한 비교 힌트를 제공합니다."""
+        configured_suffix = str(channel_id)[-6:]
+        actual_suffix = str(actual_channel_id)[-6:]
+        return (
+            "이 명령은 .env에 지정한 채널에서만 쓸 수 있어요. "
+            f"설정된 채널 ID 끝 6자리: `{configured_suffix}` / "
+            f"현재 채널 ID 끝 6자리: `{actual_suffix}`. "
+            "서버의 다른 채널이면 .env의 DISCORD_CHANNEL_ID를 그 채널 ID로 바꾸고 "
+            "봇을 재시작해주세요."
+        )
 
     @bot.tree.command(name="draft", description="대화 시작 문구를 미리보기로 제안합니다 (전송 안 함).")
     @app_commands.describe(text="승인 전에 검토할 초안")
     async def draft(interaction: discord.Interaction, text: str):
         if interaction.channel_id != channel_id:
             await interaction.response.send_message(
-                "이 봇은 설정된 지정 채널에서만 사용할 수 있어요.", ephemeral=True
+                channel_mismatch_message(interaction.channel_id), ephemeral=True
             )
             return
         try:
@@ -89,7 +154,7 @@ def create_bot():
     async def approve(interaction: discord.Interaction, draft_id: str):
         if interaction.channel_id != channel_id:
             await interaction.response.send_message(
-                "이 봇은 설정된 지정 채널에서만 사용할 수 있어요.", ephemeral=True
+                channel_mismatch_message(interaction.channel_id), ephemeral=True
             )
             return
         if interaction.guild is None:

@@ -128,6 +128,13 @@ def get_discord_channel_id() -> Optional[int]:
         return None
 
 
+def discord_auto_reply_enabled() -> bool:
+    """지정 Discord 채널의 자동 응답 활성화 여부를 반환합니다."""
+    return get_env("DISCORD_AUTO_REPLY_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+
 # 모듈 상단에서 바로 접근할 수 있는 변수 (모듈 로드 후 사용 가능)
 # 함수 호출이 더 안전하지만, 편의를 위해 변수로도 제공
 # 참고: 모듈 임포트 시점에 .env가 이미 로드되어 있어야 함
