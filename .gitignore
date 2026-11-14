@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# 가상환경
+venv/
+.env
+.env.*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log
+logs/
+
+# 설정 파일 (API 키 등 - 필요한 파일만 직접 추가)
+config_local.json
+config.yaml
+*.local.py
+
+# SNS 인증 토큰 캐시
+.token_cache/
+token.pickle
