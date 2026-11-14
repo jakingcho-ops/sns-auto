@@ -99,11 +99,30 @@ def create_bot():
                     str(channel_id)[-6:],
                     self.intents.message_content,
                 )
+                configured_channel = self.get_channel(channel_id)
+                if configured_channel is None:
+                    logger.warning(
+                        "Configured channel is not in the bot cache; verify the channel ID, server membership, and View Channel permission"
+                    )
+                else:
+                    logger.info(
+                        "Configured channel resolved; type=%s; channel suffix=%s",
+                        type(configured_channel).__name__,
+                        str(configured_channel.id)[-6:],
+                    )
             else:
                 logger.info("Discord connected; auto-reply disabled")
 
         async def on_message(self, message: discord.Message):
-            # Never log message text or user tokens/credentials.
+            # Log only metadata; never log message text or tokens.
+            logger.info(
+                "MESSAGE_CREATE received; channel suffix=%s; is_guild=%s; author_is_bot=%s; webhook=%s; content_present=%s",
+                str(message.channel.id)[-6:],
+                message.guild is not None,
+                message.author.bot,
+                message.webhook_id is not None,
+                bool(message.content.strip()),
+            )
             if not auto_reply_enabled:
                 return
             if message.author.bot or message.webhook_id is not None:
