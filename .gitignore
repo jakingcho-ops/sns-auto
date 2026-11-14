@@ -28,11 +28,34 @@ Thumbs.db
 *.log
 logs/
 
-# 설정 파일 (API 키 등 - 필요한 파일만 직접 추가)
+# 설정 파일 (API 키, 시크릿 등 민감 정보 - 필요한 파일만 직접 추가)
 config_local.json
+config.json
 config.yaml
+config.yml
 *.local.py
+secrets.py
+settings_local.py
 
 # SNS 인증 토큰 캐시
 .token_cache/
 token.pickle
+token.json
+*_token.json
+*_token.pickle
+access_token*
+refresh_token*
+
+# 데이터 / 기록 파일 (DB, 로그, 캐시 등)
+*.db
+*.sqlite
+*.sqlite3
+posts_history.csv
+posts_history.json
+sns_logs/
+*.record
+*.cache
+
+# 업로드 기록
+upload_history/
+upload_logs/
