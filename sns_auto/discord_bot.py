@@ -6,8 +6,12 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from typing import Optional
+
+logger = logging.getLogger("sns_auto.discord_bot")
 
 from sns_auto.config import (
     discord_auto_reply_enabled,
@@ -87,19 +91,42 @@ def create_bot():
         async def setup_hook(self):
             await self.tree.sync()
 
+        async def on_ready(self):
+            if auto_reply_enabled:
+                logger.info(
+                    "Discord connected; auto-reply enabled; configured channel suffix=%s; "
+                    "message_content_intent=%s",
+                    str(channel_id)[-6:],
+                    self.intents.message_content,
+                )
+            else:
+                logger.info("Discord connected; auto-reply disabled")
+
         async def on_message(self, message: discord.Message):
+            # Never log message text or user tokens/credentials.
             if not auto_reply_enabled:
                 return
             if message.author.bot or message.webhook_id is not None:
                 return
-            if message.guild is None or message.channel.id != channel_id:
+            if message.guild is None:
+                return
+            if message.channel.id != channel_id:
+                logger.info(
+                    "Auto-reply skipped: channel mismatch; configured suffix=%s; received suffix=%s",
+                    str(channel_id)[-6:],
+                    str(message.channel.id)[-6:],
+                )
                 return
             if not message.content.strip():
+                logger.warning(
+                    "Auto-reply skipped: message content is empty; check Message Content Intent in Developer Portal"
+                )
                 return
 
-            now = __import__("time").monotonic()
+            now = time.monotonic()
             previous = self.last_auto_reply_at.get(message.author.id, 0.0)
             if now - previous < AUTO_REPLY_COOLDOWN_SECONDS:
+                logger.info("Auto-reply skipped: per-user cooldown")
                 return
 
             reply = make_local_character_reply(message.content)
@@ -109,10 +136,15 @@ def create_bot():
                     mention_author=False,
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
-            except discord.HTTPException:
+            except discord.HTTPException as exc:
                 # Do not retry: the send outcome can be uncertain.
+                logger.error(
+                    "Auto-reply send failed or outcome uncertain (HTTP status=%s); not retrying",
+                    getattr(exc, "status", "unknown"),
+                )
                 return
             self.last_auto_reply_at[message.author.id] = now
+            logger.info("Auto-reply sent successfully")
 
     bot = ApprovalBot()
 
@@ -226,12 +258,16 @@ def create_bot():
 
 
 def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     bot, token = create_bot()
     try:
         bot.run(token, log_handler=None)
     except Exception:
         # Do not echo exception data: library/network exceptions can include request details.
-        print("Discord 봇 실행 또는 연결에 실패했습니다. 토큰은 출력하지 않았습니다.")
+        logger.error("Discord bot stopped unexpectedly; sensitive details were not logged")
         raise SystemExit(1)
 
 
