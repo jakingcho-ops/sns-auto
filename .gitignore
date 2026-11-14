@@ -10,8 +10,13 @@ build/
 
 # 가상환경
 venv/
+
+# 환경 변수 파일 (실제 .env 파일만 제외, .env.example은 포함)
 .env
-.env.*
+.env.local
+.env.development
+.env.production
+!.env.example
 
 # IDE
 .vscode/
