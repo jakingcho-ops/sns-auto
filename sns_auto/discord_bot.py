@@ -21,7 +21,7 @@ from sns_auto.config import (
 )
 
 MAX_MESSAGE_LENGTH = 2000
-AUTO_REPLY_COOLDOWN_SECONDS = 30
+AUTO_REPLY_COOLDOWN_SECONDS = 3
 
 
 def validate_draft(text: str) -> str:
@@ -41,10 +41,10 @@ def build_preview(text: str) -> str:
 
 
 def make_local_character_reply(message: str) -> str:
-    """Select a short, playful local response without storing message contents."""
+    """Select an original, gentle character-style reply without storing content."""
     text = message.strip()
     if not text:
-        return "어라? 무슨 말이야?"
+        return "응? 어떤 이야기를 들려줄래?"
 
     lower = text.lower()
     # Keep serious or sensitive situations supportive and avoid pretending to be an expert.
@@ -57,31 +57,31 @@ def make_local_character_reply(message: str) -> str:
 
     situations = (
         (("힘들", "속상", "슬퍼", "우울", "지쳤", "외로"),
-         ("으응… 힘들었구나. 여기 있어 줄게.", "속상했겠다… 잠깐 쉬어가자.")),
+         ("그랬구나… 힘들었겠다. 괜찮다면 천천히 얘기해 줘.", "속상했겠다… 잠깐 쉬어가도 괜찮아.")),
         (("고마워", "고맙", "감사", "땡큐"),
-         ("헤헤! 받았다! ✨", "우쭐! 또 말해줘!")),
+         ("나야말로 고마워! 그렇게 말해 주니 기뻐.", "헤헤, 도움이 됐다면 나도 기뻐!")),
         (("잘 자", "굿나잇", "졸려", "잠온"),
-         ("잘 자! 이불 속으로 쏙! 💤", "졸려… 쿨쿨! 푹 자!")),
+         ("오늘도 수고했어. 따뜻하게 푹 쉬어!", "졸리구나! 편안한 밤 보내고 푹 자.")),
         (("좋은 아침", "굿모닝"),
-         ("아침! 벌떡! ☀️", "굿모닝! 폴짝!")),
+         ("좋은 아침! 오늘은 어떤 하루가 될까?", "굿모닝! 천천히 하루를 시작해 보자.")),
         (("안녕", "하이", "반가", "ㅎㅇ"),
-         ("야호! 왔어? 폴짝! 🐰", "와앗! 안녕! ✨")),
-        (("공부", "숙제", "출근", "시험", "과제"),
-         ("으랏차! 하나씩 해보자! ✊", "시험이든 일이든… 돌격! 무리하지 말구!")),
+         ("안녕! 만나서 반가워. 오늘은 어땠어?", "앗, 안녕! 무슨 이야기 나눠 볼까?")),
+        (("공부", "숙제", "출근", "시험", "과제", "일이 많"),
+         ("할 일이 있구나! 무리하지 말고 하나씩 해보자.", "잘 풀리면 좋겠다! 잠깐 쉬어 가면서 해보자.")),
         (("밥", "먹었", "배고", "간식", "맛있"),
-         ("냠냠?! 뭐 먹어? 👀", "먹는 거야?! 귀 쫑긋! 🥕")),
+         ("먹는 이야기구나! 어떤 걸 먹고 싶어?", "맛있는 얘기니까 궁금해졌어! 뭐 먹었어?")),
         (("게임", "놀자", "재밌", "취미"),
-         ("놀자고?! 폴짝폴짝!", "오오! 뭐 하고 놀까? ✨")),
+         ("재밌겠다! 어떤 게 제일 좋아?", "같이 이야기하자! 어떤 놀이를 좋아해?")),
         (("날씨", "춥", "덥", "눈 와", "비가", "비 와"),
-         ("날씨 얘기다! 창밖 빼꼼! 👀", "오오, 밖은 어떤 느낌이야?")),
+         ("오늘 날씨가 그렇구나! 밖에 나갈 땐 잘 챙겨.", "창밖이 궁금해진다! 거기는 어때?")),
     )
     for markers, replies in situations:
         if any(marker in lower for marker in markers):
             index = sum(ord(char) for char in text[:48]) % len(replies)
             return replies[index]
     if "?" in text or "？" in text:
-        return "응? 그건 뭐야? 👀"
-    variants = ("오옷?! 👀", "어라라! 무슨 얘기야?", "폴짝! 더 들려줘!", "오오! ✨")
+        return "음, 궁금하구나! 어떤 부분이 제일 궁금해?"
+    variants = ("그렇구나! 조금 더 들려줄래?", "앗, 그런 이야기였구나!", "응응, 듣고 있어!", "오, 궁금해졌어. 그다음은?")
     return variants[sum(ord(char) for char in text[:48]) % len(variants)]
 
 
