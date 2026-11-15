@@ -18,26 +18,26 @@
 
 ---
 
-## 2. OAuth 설정 (Redirect URI 추가)
+## 2. OAuth 설정 (Redirect URI 등록)
 
-왼쪽 메뉴 > **Settings** > **Basic** > **Threads API Settings**
+앱 대시보드의 **Threads use case 설정**에서 **Client OAuth Settings / Valid OAuth Redirect URIs**를 찾습니다.
 
-1. **Client OAuth Settings**에 로컬 테스트용 Redirect URI를 추가합니다.
-   ```
-   https://localhost:8080/auth/
-   ```
-2. **Deauthorize Callback URL**도 같은 주소로 설정
-3. **Save** 버튼 클릭
+1. 브라우저에서 권한 승인 후 돌아올 주소를 정하고, 대시보드에 **Valid OAuth Redirect URI**로 등록합니다.
+2. 아래 예시는 문서 형식 설명용입니다. 실제로 브라우저가 열 수 있고 인증 코드를 받을 수 있는 주소를 사용해야 합니다. `localhost`에 HTTPS 서버를 준비하지 않았다면 `https://localhost:8080/auth/`를 그대로 쓰지 마세요.
+3. Authorization URL, 토큰 교환 요청의 `redirect_uri`는 등록한 URI와 **문자 단위로 정확히 같아야 합니다** (끝의 `/` 포함).
+4. 저장한 뒤 대시보드에 표시된 URI를 그대로 복사해 아래 단계에 사용합니다.
+
+> Deauthorize callback 및 Data Deletion Requests URL은 OAuth redirect URI와 다른 설정입니다. 앱 대시보드에서 각각 요구하는 URL을 사용하고 같은 Redirect URI로 임의 지정하지 마세요.
 
 ---
 
 ## 3. Threads 테스터 등록
 
-1. 왼쪽 메뉴 > **App Roles** > **Roles**
-2. **Add People** 버튼 클릭
-3. **Threads Tester** 선택
-4. `soh.osi` 계정(또는 본인의 Threads 계정) 입력 후 초대 전송
-5. Threads 앱 또는 웹에서 **Settings > Account > Website permissions**에서 초대 수락
+1. 앱 대시보드의 **App roles > Roles**에서 **Add People**을 누릅니다.
+2. 역할로 **Threads Tester**를 선택해 `soh.osi`에 연결된 Threads 계정을 초대합니다.
+3. 그 Threads 계정으로 Threads 앱 또는 웹에 로그인합니다.
+4. **Settings > Account > Website permissions**에서 초대를 수락합니다.
+5. 권한 승인은 초대 수락 후 진행합니다. 개발/테스터 상태에서는 앱의 역할이 없는 계정에 필요한 권한을 주려면 App Review 및 앱 게시가 필요할 수 있습니다.
 
 ---
 
@@ -45,15 +45,15 @@
 
 ### 4-1. Authorization Window 열기
 
-아래 URL을 브라우저에서 열어주세요.
-(THREADS_APP_ID는 1단계에서 확인한 값으로 바꿔주세요)
+아래 URL을 브라우저에서 여세요. `THREADS_APP_ID`는 Threads App ID이며, `REDIRECT_URI`는 대시보드에 등록한 URI와 정확히 같아야 합니다. 주소를 직접 조합하기 어렵다면 값을 URL 인코딩해 주세요.
 
 ```
 https://threads.com/oauth/authorize
-  ?client_id=여기에_THREADS_APP_ID_입력
-  &redirect_uri=https://localhost:8080/auth/
+  ?client_id=THREADS_APP_ID
+  &redirect_uri=등록된_REDIRECT_URI
   &scope=threads_basic,threads_content_publish
   &response_type=code
+  &state=임의의_안전한_문자열
 ```
 
 ### 4-2. 로그인 및 승인
@@ -63,23 +63,14 @@ https://threads.com/oauth/authorize
 
 ### 4-3. 인증 코드 확인
 
-- 브라우저 주소창에 `https://localhost:8080/auth/?code=AQBx-XXXXX...` 형태의 URL이 나타납니다.
-- `code=` 뒤에 있는 값을 복사하세요 (예: `AQBx-hBsH3...` 부분).
+- 승인 후 Meta가 등록한 Redirect URI로 이동하며, 주소에 `code=...`가 포함됩니다.
+- `code=` 뒤의 인증 코드는 **1시간 동안 유효하고 한 번만 사용할 수 있습니다**. `#_`가 붙어 있으면 코드에 포함하지 않습니다.
+- `state` 값을 요청 때 사용한 값과 비교하세요. 일치하지 않으면 중단합니다.
+- 인증 코드도 일회성 비밀정보처럼 취급합니다. 채팅이나 공유 가능한 문서에 붙여넣지 마세요.
 
 ### 4-4. 코드를 토큰으로 교환 (API 요청)
 
-터미널에서 아래 명령어를 실행합니다.
-(값은 직접 입력해주세요)
-
-```bash
-curl -X POST \
-  https://graph.threads.com/oauth/access_token \
-  -F client_id=내_THREADS_APP_ID \
-  -F client_secret=내_THREADS_APP_SECRET \
-  -F grant_type=authorization_code \
-  -F redirect_uri=https://localhost:8080/auth/ \
-  -F code=내가_복사한_인증코드
-```
+인증 코드는 URL이나 명령 기록에 직접 넣지 마세요. 다음 단계로는 앱 ID, 앱 시크릿, 인증 코드를 **콘솔에 표시하지 않고 입력받아** 토큰과 사용자 ID를 `.env`에 저장하는 로컬 도우미를 사용할 수 있습니다. Meta의 공식 교환 요청은 `POST https://graph.threads.com/oauth/access_token`이며 `client_id`, `client_secret`, `grant_type=authorization_code`, 등록 URI와 동일한 `redirect_uri`, 일회성 `code`가 필요합니다. 아직 로컬 도우미를 만들지 않았다면 이 값을 채팅에 보내지 말고, 먼저 도움을 요청하세요.
 
 ### 4-5. 응답 확인
 
@@ -95,6 +86,11 @@ curl -X POST \
 
 - `access_token` 값 → `.env` 파일의 `THREADS_ACCESS_TOKEN`에 입력
 - `user_id` 값 → `.env` 파일의 `THREADS_USER_ID`에 입력
+- Threads App Secret은 `.env`의 `THREADS_APP_SECRET`에만 입력하며, 채팅/터미널 기록/Git에 남기지 않습니다.
+
+## 4-6. 장기 토큰으로 교환
+
+Meta 공식 문서에 따르면 단기 토큰은 1시간, 장기 토큰은 60일 유효합니다. 단기 토큰이 만료되기 전에 서버 측 요청으로 장기 토큰 교환을 진행하세요. 이 요청에는 App Secret이 필요하므로 비밀값을 채팅이나 URL에 입력하지 말고 로컬 비밀 입력 도구를 사용합니다. 장기 토큰은 만료 전에 `GET /refresh_access_token`으로 갱신할 수 있으며, 공개 프로필의 권한 승인도 90일 주기로 갱신될 수 있습니다.
 
 ---
 
@@ -104,8 +100,9 @@ curl -X POST \
 
 ```ini
 # --- Threads ---
-THREADS_ACCESS_TOKEN=발급받은_액세스_토큰
+THREADS_ACCESS_TOKEN=발급받은_장기_액세스_토큰
 THREADS_USER_ID=응답에서_받은_user_id
+THREADS_APP_SECRET=Threads_App_Secret
 ```
 
 ---
@@ -132,5 +129,4 @@ python -c "from sns_auto.threads import check_connection; print(check_connection
 | **권한 만료** | 공개 프로필은 90일마다 갱신 필요 |
 | **토큰 보안** | 절대 Git에 커밋하지 마세요! (.env에 저장) |
 
-> 장기 토큰(Long-lived token)으로 전환하려면 저에게 말씀해주세요.
-> 토큰 발급 과정을 프로그램으로 자동화할 수도 있습니다.
+> 토큰 교환 때 실제 값은 채팅에 보내지 마세요. App Secret과 토큰은 `.env`에만 입력합니다.
