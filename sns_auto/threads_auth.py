@@ -12,6 +12,10 @@ import http.server
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import queue
+import threading
 import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -101,6 +105,64 @@ def receive_oauth_callback(state: str, timeout_seconds: int = 300) -> dict[str, 
     if not result.get("code"):
         raise RuntimeError("OAuth 응답에 인증 코드가 없습니다.")
     return result
+
+
+def _start_cloudflare_quick_tunnel(local_url: str) -> tuple[subprocess.Popen, str]:
+    """Start cloudflared Quick Tunnel and capture its temporary HTTPS hostname."""
+    executable = shutil.which("cloudflared")
+    if not executable:
+        raise RuntimeError(
+            "cloudflared가 설치되지 않았습니다. Cloudflare 공식 Windows 설치 안내를 따라 설치 후 다시 실행하세요."
+        )
+    process = subprocess.Popen(
+        [executable, "tunnel", "--url", local_url, "--no-autoupdate"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    output: queue.Queue[str | None] = queue.Queue()
+    stderr = process.stderr
+    assert stderr is not None
+
+    def collect_lines() -> None:
+        for line in stderr:
+            output.put(line)
+        output.put(None)
+
+    reader = threading.Thread(target=collect_lines, daemon=True)
+    reader.start()
+    deadline = time.monotonic() + 30
+    url_pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+    # cloudflared prints the assigned tunnel URL in logs; do not echo those logs.
+    while time.monotonic() < deadline and process.poll() is None:
+        try:
+            line = output.get(timeout=min(0.5, max(0.01, deadline - time.monotonic())))
+        except queue.Empty:
+            continue
+        if line is None:
+            break
+        match = url_pattern.search(line)
+        if match:
+            return process, match.group(0)
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+    raise RuntimeError("임시 HTTPS 터널 URL을 받지 못했습니다. cloudflared 실행 상태를 확인하세요.")
+
+
+def _stop_process(process: subprocess.Popen | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
 
 
 def build_authorization_url(app_id: str, redirect_uri: str, state: str) -> str:
@@ -199,35 +261,37 @@ def exchange_for_long_lived_token(*, short_token: str, app_secret: str) -> str:
 def main() -> int:
     app_id = get_threads_app_id()
     redirect_uri = get_threads_redirect_uri()
-    if not app_id or not redirect_uri:
-        print("THREADS_APP_ID와 THREADS_REDIRECT_URI를 .env에 먼저 설정해주세요.")
+    if not app_id:
+        print("THREADS_APP_ID를 .env에 먼저 설정해주세요.")
         return 2
 
-    if redirect_uri != local_callback_uri():
-        print("현재 도우미는 로컬 콜백 URI만 지원합니다.")
-        print("대시보드에 아래 주소가 정확히 등록되고 Meta가 허용한 뒤에만 .env에 입력하세요:")
-        print(local_callback_uri())
-        return 2
-
+    tunnel: subprocess.Popen | None = None
     state = os.urandom(24).hex()
-    auth_url = build_authorization_url(app_id, redirect_uri, state)
-    print("Meta에서 Threads 권한을 승인하면 이 프로그램이 로컬 콜백으로 인증 코드를 받습니다.")
-    print("승인 URL (Threads App ID와 등록 Redirect URI 포함):")
-    print(auth_url)
-    print("브라우저에서 URL을 열어 직접 로그인하고 권한을 승인하세요.")
-
     try:
+        tunnel, base_url = _start_cloudflare_quick_tunnel(
+            f"http://{LOCAL_CALLBACK_HOST}:{LOCAL_CALLBACK_PORT}"
+        )
+        redirect_uri = base_url + LOCAL_CALLBACK_PATH
+        print("임시 HTTPS 리디렉션 주소가 생성되었습니다:")
+        print(redirect_uri)
+        print("Meta 앱의 Threads 설정에서 이 주소를 Valid OAuth Redirect URI로 등록하고 저장하세요.")
+        print("Cloudflare Quick Tunnel은 임시 주소입니다. 이 실행 중에만 사용 가능합니다.")
+        confirmation = input("Meta에서 주소가 저장된 것을 확인했으면 '저장됨'을 입력하세요: ").strip()
+        if confirmation != "저장됨":
+            print("저장을 확인하지 않아 인증을 시작하지 않았습니다.")
+            return 2
+
+        _write_env_values(_get_env_path(), {"THREADS_REDIRECT_URI": redirect_uri})
+        auth_url = build_authorization_url(app_id, redirect_uri, state)
+        print("Meta에서 Threads 권한을 승인하세요. URL을 입력란/채팅에 붙여넣지 마세요.")
+        print(auth_url)
         callback = receive_oauth_callback(state)
-    except RuntimeError as exc:
-        print(str(exc))
-        return 2
 
-    app_secret = getpass.getpass("Threads App Secret (입력값은 숨김): ").strip()
-    if not app_secret:
-        print("App Secret이 비어 있어 중단했습니다.")
-        return 2
+        app_secret = getpass.getpass("Threads App Secret (입력값은 숨김): ").strip()
+        if not app_secret:
+            print("App Secret이 비어 있어 중단했습니다.")
+            return 2
 
-    try:
         short_token, user_id = exchange_authorization_code(
             app_id=app_id,
             app_secret=app_secret,
@@ -238,20 +302,24 @@ def main() -> int:
             short_token=short_token,
             app_secret=app_secret,
         )
+        _write_env_values(
+            _get_env_path(),
+            {
+                "THREADS_ACCESS_TOKEN": long_token,
+                "THREADS_USER_ID": user_id,
+                "THREADS_APP_SECRET": app_secret,
+            },
+        )
+        print("Threads 장기 토큰과 사용자 ID를 .env에 안전하게 저장했습니다. 값은 출력하지 않았습니다.")
+        return 0
     except RuntimeError as exc:
         print(str(exc))
         return 1
-
-    _write_env_values(
-        _get_env_path(),
-        {
-            "THREADS_ACCESS_TOKEN": long_token,
-            "THREADS_USER_ID": user_id,
-            "THREADS_APP_SECRET": app_secret,
-        },
-    )
-    print("Threads 장기 토큰과 사용자 ID를 .env에 안전하게 저장했습니다. 값은 출력하지 않았습니다.")
-    return 0
+    except KeyboardInterrupt:
+        print("사용자가 중단했습니다. 토큰을 교환하지 않았습니다.")
+        return 130
+    finally:
+        _stop_process(tunnel)
 
 
 if __name__ == "__main__":

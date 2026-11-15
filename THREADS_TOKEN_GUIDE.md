@@ -22,10 +22,11 @@
 
 앱 대시보드의 **Threads use case 설정**에서 **Client OAuth Settings / Valid OAuth Redirect URIs**를 찾습니다.
 
-1. 브라우저에서 권한 승인 후 돌아올 주소를 정하고, 대시보드에 **Valid OAuth Redirect URI**로 등록합니다.
-2. 이 프로젝트의 로컬 콜백 후보는 `http://127.0.0.1:8765/auth/callback`입니다. **Meta의 Threads 문서는 localhost/loopback 허용 여부를 명시하지 않으므로**, Meta 대시보드에서 이 주소를 등록해 저장할 수 있는지 먼저 확인해야 합니다. Meta가 거부하면 OAuth를 진행하지 말고, HTTPS 공개 콜백 호스팅을 준비해야 합니다.
-3. Meta가 URI를 허용해 등록한 뒤에만 같은 문자열을 `.env`의 `THREADS_REDIRECT_URI`에 입력합니다.
-4. Authorization URL, 콜백 서버, 토큰 교환 요청의 `redirect_uri`는 등록한 URI와 **문자 단위로 정확히 같아야 합니다**.
+1. 이 프로젝트는 Cloudflare Quick Tunnel로 임시 HTTPS 주소를 만들고 `/auth/callback` 콜백을 로컬로 전달합니다. `cloudflared`를 설치한 뒤 도우미를 실행하면 임시 주소가 출력됩니다.
+2. 출력된 주소는 해당 실행 동안만 유효합니다. Meta 문서는 localhost를 명시적으로 허용하지 않으므로, 대시보드의 **Valid OAuth Redirect URI** 입력란에 임시 HTTPS 주소를 등록하고 저장되는지 먼저 확인합니다.
+3. Meta가 주소를 거부하면 중단하세요. 인증을 진행하지 말고, 고정된 HTTPS 도메인/콜백 호스팅을 준비해야 합니다.
+4. 주소가 저장되었다고 확인한 경우에만 도우미가 그 주소를 `.env`의 `THREADS_REDIRECT_URI`에 넣고 OAuth를 시작합니다. Tunnel은 인증이 끝날 때까지 켜져 있어야 합니다.
+5. Authorization URL과 토큰 교환 요청의 `redirect_uri`는 등록된 주소와 **문자 단위로 정확히 같아야 합니다**.
 
 > Deauthorize callback 및 Data Deletion Requests URL은 OAuth redirect URI와 다른 설정입니다. 앱 대시보드에서 각각 요구하는 URL을 사용하고 같은 Redirect URI로 임의 지정하지 마세요.
 
@@ -111,7 +112,11 @@ THREADS_REDIRECT_URI=Meta_대시보드에_등록한_정확한_URI
 
 ## 6. 연결 테스트
 
-Meta가 localhost 후보 URI를 허용하고 등록해 준 경우에만 App ID와 **정확히 동일한** Redirect URI를 `.env`에 직접 입력한 다음 프로젝트 폴더에서 도우미를 실행합니다. 승인 코드와 state는 로컬 HTTP 콜백 서버가 받아 터미널에 표시하지 않습니다. App Secret은 숨겨진 입력으로 받습니다. Meta가 URI를 거부하면 실행하지 말고 공개 HTTPS 콜백을 준비하세요. `.env`는 Git에서 제외되어 있어야 합니다.
+공식 Cloudflare 배포본으로 `cloudflared`를 설치하고 프로젝트 폴더에서 도우미를 실행합니다. 임시 HTTPS 주소를 Meta 대시보드에 등록하고, 저장이 확인된 뒤에만 도우미에 `저장됨`을 입력합니다. Meta가 거부하면 도우미를 중단하고 고정 HTTPS 콜백을 준비하세요. OAuth 승인 코드는 로컬 콜백 서버가 받아 터미널에 표시하지 않습니다. App Secret은 숨겨진 입력으로 받습니다. `.env`는 Git에서 제외되어 있어야 합니다.
+
+1. [Cloudflare 공식 Windows 다운로드 안내](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)의 GitHub Releases 링크에서 Windows 64-bit MSI 또는 실행 파일을 설치합니다.
+2. 새 PowerShell을 열어 `cloudflared --version`으로 설치를 확인합니다.
+3. 프로젝트 폴더에서 도우미를 실행합니다.
 
 ```powershell
 python -m sns_auto.threads_auth
