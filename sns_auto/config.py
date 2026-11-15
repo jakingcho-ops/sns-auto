@@ -72,6 +72,16 @@ def get_threads_app_secret() -> Optional[str]:
     return get_env("THREADS_APP_SECRET")
 
 
+def get_threads_app_id() -> Optional[str]:
+    """Threads 앱 ID를 반환합니다."""
+    return get_env("THREADS_APP_ID")
+
+
+def get_threads_redirect_uri() -> Optional[str]:
+    """Threads OAuth에 등록된 Redirect URI를 반환합니다."""
+    return get_env("THREADS_REDIRECT_URI")
+
+
 def get_instagram_access_token() -> Optional[str]:
     """Instagram 액세스 토큰을 반환합니다."""
     return get_env("INSTAGRAM_ACCESS_TOKEN")

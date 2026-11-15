@@ -70,7 +70,7 @@ https://threads.com/oauth/authorize
 
 ### 4-4. 코드를 토큰으로 교환 (API 요청)
 
-인증 코드는 URL이나 명령 기록에 직접 넣지 마세요. 다음 단계로는 앱 ID, 앱 시크릿, 인증 코드를 **콘솔에 표시하지 않고 입력받아** 토큰과 사용자 ID를 `.env`에 저장하는 로컬 도우미를 사용할 수 있습니다. Meta의 공식 교환 요청은 `POST https://graph.threads.com/oauth/access_token`이며 `client_id`, `client_secret`, `grant_type=authorization_code`, 등록 URI와 동일한 `redirect_uri`, 일회성 `code`가 필요합니다. 아직 로컬 도우미를 만들지 않았다면 이 값을 채팅에 보내지 말고, 먼저 도움을 요청하세요.
+인증 코드는 URL이나 명령 기록에 직접 넣지 마세요. 이 프로젝트의 로컬 도우미는 앱 ID, App Secret, 인증 리다이렉트 URL을 숨겨진 입력으로 받아 토큰 값을 출력하지 않고 `.env`에 저장합니다. Meta의 공식 교환 요청은 `POST https://graph.threads.com/oauth/access_token`이며 `client_id`, `client_secret`, `grant_type=authorization_code`, 등록 URI와 동일한 `redirect_uri`, 일회성 `code`가 필요합니다.
 
 ### 4-5. 응답 확인
 
@@ -90,7 +90,7 @@ https://threads.com/oauth/authorize
 
 ## 4-6. 장기 토큰으로 교환
 
-Meta 공식 문서에 따르면 단기 토큰은 1시간, 장기 토큰은 60일 유효합니다. 단기 토큰이 만료되기 전에 서버 측 요청으로 장기 토큰 교환을 진행하세요. 이 요청에는 App Secret이 필요하므로 비밀값을 채팅이나 URL에 입력하지 말고 로컬 비밀 입력 도구를 사용합니다. 장기 토큰은 만료 전에 `GET /refresh_access_token`으로 갱신할 수 있으며, 공개 프로필의 권한 승인도 90일 주기로 갱신될 수 있습니다.
+Meta 공식 문서에 따르면 단기 토큰은 1시간, 장기 토큰은 60일 유효합니다. 도우미는 단기 토큰을 즉시 장기 토큰으로 교환하고 최종 값만 `.env`에 씁니다. App Secret은 `.env`에만 저장하며 외부에 출력하지 않습니다. 장기 토큰은 만료 전에 `GET /refresh_access_token`으로 갱신할 수 있으며, 공개 프로필의 권한 승인도 90일 주기로 갱신될 수 있습니다.
 
 ---
 
@@ -103,11 +103,21 @@ Meta 공식 문서에 따르면 단기 토큰은 1시간, 장기 토큰은 60일
 THREADS_ACCESS_TOKEN=발급받은_장기_액세스_토큰
 THREADS_USER_ID=응답에서_받은_user_id
 THREADS_APP_SECRET=Threads_App_Secret
+THREADS_APP_ID=Threads_App_ID
+THREADS_REDIRECT_URI=Meta_대시보드에_등록한_정확한_URI
 ```
 
 ---
 
 ## 6. 연결 테스트
+
+앱 ID와 Redirect URI를 `.env`에 직접 넣은 다음 프로젝트 폴더에서 아래 명령으로 도우미를 실행합니다. 브라우저 승인 URL이 표시되며, 인증 코드와 App Secret은 터미널에 표시하지 않게 입력받습니다. 인증 뒤 `.env`에 토큰이 저장됩니다. `.env`는 Git에서 제외되어 있어야 합니다.
+
+```powershell
+python -m sns_auto.threads_auth
+```
+
+그 다음 연결 테스트를 실행하세요.
 
 ```bash
 python -c "from sns_auto.threads import check_connection; print(check_connection())"
