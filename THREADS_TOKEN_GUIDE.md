@@ -23,9 +23,9 @@
 앱 대시보드의 **Threads use case 설정**에서 **Client OAuth Settings / Valid OAuth Redirect URIs**를 찾습니다.
 
 1. 브라우저에서 권한 승인 후 돌아올 주소를 정하고, 대시보드에 **Valid OAuth Redirect URI**로 등록합니다.
-2. 아래 예시는 문서 형식 설명용입니다. 실제로 브라우저가 열 수 있고 인증 코드를 받을 수 있는 주소를 사용해야 합니다. `localhost`에 HTTPS 서버를 준비하지 않았다면 `https://localhost:8080/auth/`를 그대로 쓰지 마세요.
-3. Authorization URL, 토큰 교환 요청의 `redirect_uri`는 등록한 URI와 **문자 단위로 정확히 같아야 합니다** (끝의 `/` 포함).
-4. 저장한 뒤 대시보드에 표시된 URI를 그대로 복사해 아래 단계에 사용합니다.
+2. 이 프로젝트의 로컬 콜백 후보는 `http://127.0.0.1:8765/auth/callback`입니다. **Meta의 Threads 문서는 localhost/loopback 허용 여부를 명시하지 않으므로**, Meta 대시보드에서 이 주소를 등록해 저장할 수 있는지 먼저 확인해야 합니다. Meta가 거부하면 OAuth를 진행하지 말고, HTTPS 공개 콜백 호스팅을 준비해야 합니다.
+3. Meta가 URI를 허용해 등록한 뒤에만 같은 문자열을 `.env`의 `THREADS_REDIRECT_URI`에 입력합니다.
+4. Authorization URL, 콜백 서버, 토큰 교환 요청의 `redirect_uri`는 등록한 URI와 **문자 단위로 정확히 같아야 합니다**.
 
 > Deauthorize callback 및 Data Deletion Requests URL은 OAuth redirect URI와 다른 설정입니다. 앱 대시보드에서 각각 요구하는 URL을 사용하고 같은 Redirect URI로 임의 지정하지 마세요.
 
@@ -70,7 +70,7 @@ https://threads.com/oauth/authorize
 
 ### 4-4. 코드를 토큰으로 교환 (API 요청)
 
-인증 코드는 URL이나 명령 기록에 직접 넣지 마세요. 이 프로젝트의 로컬 도우미는 앱 ID, App Secret, 인증 리다이렉트 URL을 숨겨진 입력으로 받아 토큰 값을 출력하지 않고 `.env`에 저장합니다. Meta의 공식 교환 요청은 `POST https://graph.threads.com/oauth/access_token`이며 `client_id`, `client_secret`, `grant_type=authorization_code`, 등록 URI와 동일한 `redirect_uri`, 일회성 `code`가 필요합니다.
+인증 코드는 채팅이나 명령 기록에 복사하지 마세요. 로컬 도우미는 127.0.0.1 콜백 서버에서 코드와 state를 받아 메모리에서 교환하고, 값은 출력하지 않습니다. Meta의 공식 교환 요청은 `POST https://graph.threads.com/oauth/access_token`이며 등록 URI와 동일한 `redirect_uri`가 필요합니다.
 
 ### 4-5. 응답 확인
 
@@ -111,7 +111,7 @@ THREADS_REDIRECT_URI=Meta_대시보드에_등록한_정확한_URI
 
 ## 6. 연결 테스트
 
-앱 ID와 Redirect URI를 `.env`에 직접 넣은 다음 프로젝트 폴더에서 아래 명령으로 도우미를 실행합니다. 브라우저 승인 URL이 표시되며, 인증 코드와 App Secret은 터미널에 표시하지 않게 입력받습니다. 인증 뒤 `.env`에 토큰이 저장됩니다. `.env`는 Git에서 제외되어 있어야 합니다.
+Meta가 localhost 후보 URI를 허용하고 등록해 준 경우에만 App ID와 **정확히 동일한** Redirect URI를 `.env`에 직접 입력한 다음 프로젝트 폴더에서 도우미를 실행합니다. 승인 코드와 state는 로컬 HTTP 콜백 서버가 받아 터미널에 표시하지 않습니다. App Secret은 숨겨진 입력으로 받습니다. Meta가 URI를 거부하면 실행하지 말고 공개 HTTPS 콜백을 준비하세요. `.env`는 Git에서 제외되어 있어야 합니다.
 
 ```powershell
 python -m sns_auto.threads_auth

@@ -8,11 +8,13 @@ No secret values or API response bodies are printed or logged.
 from __future__ import annotations
 
 import getpass
+import http.server
 import os
 import re
-import sys
+import secrets
+import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
 
@@ -25,6 +27,80 @@ from sns_auto.config import (
 AUTH_URL = "https://threads.com/oauth/authorize"
 TOKEN_URL = "https://graph.threads.com/oauth/access_token"
 LONG_LIVED_URL = "https://graph.threads.com/access_token"
+LOCAL_CALLBACK_HOST = "127.0.0.1"
+LOCAL_CALLBACK_PORT = 8765
+LOCAL_CALLBACK_PATH = "/auth/callback"
+
+
+def local_callback_uri() -> str:
+    """Candidate loopback URI; Meta must accept it before OAuth can use it."""
+    return f"http://{LOCAL_CALLBACK_HOST}:{LOCAL_CALLBACK_PORT}{LOCAL_CALLBACK_PATH}"
+
+
+class _OAuthCallbackHandler(http.server.BaseHTTPRequestHandler):
+    """Capture only OAuth response parameters; never log the URL or auth code."""
+
+    server_version = "LocalOAuthCallback"
+    sys_version = ""
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path != LOCAL_CALLBACK_PATH:
+            self.send_error(404)
+            return
+
+        query = parse_qs(parsed.query)
+        state = query.get("state", [""])[0]
+        code = query.get("code", [""])[0]
+        error = query.get("error", [""])[0]
+        self.server.oauth_result = {"state": state, "code": code, "error": error}
+
+        body = (
+            "<html><meta charset='utf-8'><title>Threads authorization</title>"
+            "<p>Threads 인증 응답을 받았습니다. 이 창을 닫고 실행 중인 터미널로 돌아가세요.</p></html>"
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, _format: str, *_args) -> None:
+        # BaseHTTPRequestHandler would otherwise log the request target (including code/state).
+        return
+
+
+def receive_oauth_callback(state: str, timeout_seconds: int = 300) -> dict[str, str]:
+    """Wait for one local OAuth callback, then immediately stop the server."""
+    try:
+        server = http.server.HTTPServer(
+            (LOCAL_CALLBACK_HOST, LOCAL_CALLBACK_PORT), _OAuthCallbackHandler
+        )
+    except OSError:
+        raise RuntimeError(
+            "로컬 콜백 포트를 열 수 없습니다. 포트 사용 여부와 Windows 방화벽을 확인해주세요."
+        ) from None
+    server.oauth_result = None
+    deadline = time.monotonic() + timeout_seconds
+    try:
+        while server.oauth_result is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError("OAuth callback 시간 초과. 다시 시작해주세요.")
+            server.timeout = min(1.0, remaining)
+            server.handle_request()
+        result = server.oauth_result
+    finally:
+        server.server_close()
+
+    if not secrets.compare_digest(result.get("state", ""), state):
+        raise RuntimeError("state 값이 일치하지 않습니다. 보안을 위해 중단했습니다.")
+    if result.get("error"):
+        raise RuntimeError("Threads 권한 승인이 취소되었거나 거절되었습니다.")
+    if not result.get("code"):
+        raise RuntimeError("OAuth 응답에 인증 코드가 없습니다.")
+    return result
 
 
 def build_authorization_url(app_id: str, redirect_uri: str, state: str) -> str:
@@ -127,32 +203,23 @@ def main() -> int:
         print("THREADS_APP_ID와 THREADS_REDIRECT_URI를 .env에 먼저 설정해주세요.")
         return 2
 
+    if redirect_uri != local_callback_uri():
+        print("현재 도우미는 로컬 콜백 URI만 지원합니다.")
+        print("대시보드에 아래 주소가 정확히 등록되고 Meta가 허용한 뒤에만 .env에 입력하세요:")
+        print(local_callback_uri())
+        return 2
+
     state = os.urandom(24).hex()
     auth_url = build_authorization_url(app_id, redirect_uri, state)
-    print("Meta에서 Threads 권한을 승인한 뒤 Redirect URI의 전체 URL을 복사하세요.")
+    print("Meta에서 Threads 권한을 승인하면 이 프로그램이 로컬 콜백으로 인증 코드를 받습니다.")
     print("승인 URL (Threads App ID와 등록 Redirect URI 포함):")
     print(auth_url)
-    input("브라우저에서 승인 완료 후 Enter를 누르세요...")
+    print("브라우저에서 URL을 열어 직접 로그인하고 권한을 승인하세요.")
 
-    returned_state = getpass.getpass("리다이렉트 URL의 state 값 (입력값은 숨김): ").strip()
-    if returned_state != state:
-        print("state가 일치하지 않습니다. 안전을 위해 중단했습니다.")
-        return 2
-
-    # Authorization codes are credentials too: hide terminal echo while entering.
-    redirect_url = getpass.getpass("리다이렉트된 전체 URL (입력값은 숨김): ").strip()
-    from urllib.parse import parse_qs, urlparse
-
-    parsed = urlparse(redirect_url)
-    query = parse_qs(parsed.query)
-    code_values = query.get("code", [])
-    if parsed.fragment == "_" and code_values:
-        code_values[0] = code_values[0].removesuffix("#_")
-    if parsed.scheme + "://" + parsed.netloc + parsed.path != redirect_uri:
-        print("리다이렉트 URL이 등록된 URI와 다릅니다. 토큰 요청을 하지 않았습니다.")
-        return 2
-    if query.get("state", [None])[0] != state or not code_values:
-        print("인증 코드 또는 state가 올바르지 않습니다. 토큰 요청을 하지 않았습니다.")
+    try:
+        callback = receive_oauth_callback(state)
+    except RuntimeError as exc:
+        print(str(exc))
         return 2
 
     app_secret = getpass.getpass("Threads App Secret (입력값은 숨김): ").strip()
@@ -165,7 +232,7 @@ def main() -> int:
             app_id=app_id,
             app_secret=app_secret,
             redirect_uri=redirect_uri,
-            code=code_values[0],
+            code=callback["code"],
         )
         long_token = exchange_for_long_lived_token(
             short_token=short_token,
