@@ -77,8 +77,10 @@ def create_bot():
     auto_reply_enabled = discord_auto_reply_enabled()
     intents = discord.Intents.none()
     intents.guilds = True
+    # Required Gateway intent for receiving guild MESSAGE_CREATE events.
+    intents.guild_messages = True
     if auto_reply_enabled:
-        # Required for ordinary guild message content. Enable this intent in Developer Portal too.
+        # Privileged intent required to receive ordinary guild message content.
         intents.message_content = True
 
     class ApprovalBot(discord.Client):
@@ -93,6 +95,7 @@ def create_bot():
             await self.tree.sync()
 
         async def on_ready(self):
+            logger.info("Discord READY event received")
             if auto_reply_enabled:
                 logger.info(
                     "Discord connected; auto-reply enabled; configured channel suffix=%s; "
@@ -277,9 +280,28 @@ def create_bot():
     return bot, token
 
 
+def build_message_create_diagnostic() -> dict[str, object]:
+    """Return non-secret local diagnostics for message event configuration."""
+    from sns_auto.config import get_discord_channel_id
+
+    bot, _token = create_bot()
+    return {
+        "discord_py_version": __import__("discord").__version__,
+        "message_content_intent": bot.intents.message_content,
+        "guilds_intent": bot.intents.guilds,
+        "message_handler_registered": callable(type(bot).on_message),
+        "configured_channel_valid": isinstance(get_discord_channel_id(), int),
+    }
+
+
 def main() -> None:
     log_path = Path(__file__).resolve().parent.parent / "logs" / "discord-startup.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        log_path.write_text("", encoding="utf-8")
+    except OSError:
+        # Retain console logging if the diagnostic file cannot be reset.
+        pass
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
