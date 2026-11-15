@@ -111,6 +111,10 @@ def _start_cloudflare_quick_tunnel(local_url: str) -> tuple[subprocess.Popen, st
     """Start cloudflared Quick Tunnel and capture its temporary HTTPS hostname."""
     executable = shutil.which("cloudflared")
     if not executable:
+        candidate = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "cloudflared" / "cloudflared.exe"
+        if candidate.is_file():
+            executable = str(candidate)
+    if not executable:
         raise RuntimeError(
             "cloudflared가 설치되지 않았습니다. Cloudflare 공식 Windows 설치 안내를 따라 설치 후 다시 실행하세요."
         )
@@ -276,14 +280,18 @@ def main() -> int:
         print(redirect_uri)
         print("Meta 앱의 Threads 설정에서 이 주소를 Valid OAuth Redirect URI로 등록하고 저장하세요.")
         print("Cloudflare Quick Tunnel은 임시 주소입니다. 이 실행 중에만 사용 가능합니다.")
-        confirmation = input("Meta에서 주소가 저장된 것을 확인했으면 '저장됨'을 입력하세요: ").strip()
+        try:
+            confirmation = input("Meta에서 주소가 저장된 것을 확인했으면 '저장됨'을 입력하세요: ").strip()
+        except EOFError:
+            print("터미널에서 입력을 받을 수 없어 tunnel을 종료했습니다. PowerShell에서 직접 다시 실행해주세요.")
+            return 2
         if confirmation != "저장됨":
             print("저장을 확인하지 않아 인증을 시작하지 않았습니다.")
             return 2
 
         _write_env_values(_get_env_path(), {"THREADS_REDIRECT_URI": redirect_uri})
         auth_url = build_authorization_url(app_id, redirect_uri, state)
-        print("Meta에서 Threads 권한을 승인하세요. URL을 입력란/채팅에 붙여넣지 마세요.")
+        print("Meta에서 Threads 권한을 승인하세요. 인증 URL을 채팅에 보내지 마세요.")
         print(auth_url)
         callback = receive_oauth_callback(state)
 
