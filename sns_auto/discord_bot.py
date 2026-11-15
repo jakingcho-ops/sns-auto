@@ -41,19 +41,56 @@ def build_preview(text: str) -> str:
 
 
 def make_local_character_reply(message: str) -> str:
-    """외부 AI나 네트워크 없이 만드는 짧은 독창적 캐릭터풍 반응."""
+    """Make an original, locally selected energetic/playful character-style reply.
+
+    This intentionally does not reproduce dialogue or signature catchphrases from
+    the copyrighted character. It also does not persist or send the input elsewhere.
+    """
     text = message.strip()
     if not text:
-        return "오오! 무슨 이야기인지 조금만 더 들려줘!"
+        return "오오오! 이야기를 던져줘! 내가 받아볼게!"
+
+    lower = text.lower()
+    # Keep serious or sensitive situations supportive and avoid pretending to be an expert.
+    serious_markers = (
+        "죽고 싶", "자해", "극단적", "폭력", "학대", "응급", "다쳤", "아파",
+        "병원", "약 먹", "사기", "빚", "대출", "고소", "법률", "해고",
+    )
+    if any(marker in lower for marker in serious_markers):
+        return "으응… 그건 장난으로 넘길 얘기가 아니야. 믿을 만한 사람이나 전문가에게 바로 도움을 요청해줘."
+
+    if any(word in text for word in ("공부", "숙제", "출근", "시험", "일이 많", "과제")):
+        return "으랏차차, 오늘 할 일과 대치 중이구나! 한 번에 하나씩 해치우자. 지금 제일 먼저 할 건 뭐야?"
     if any(word in text for word in ("고마워", "감사", "땡큐")):
-        return "헤헤, 마음이 몽글몽글해졌어! 또 같이 이야기하자!"
-    if any(word in text for word in ("안녕", "하이", "반가")):
-        return "오오, 반가워! 오늘은 어떤 이야기를 해볼까?"
-    if any(word in text for word in ("힘들", "속상", "슬퍼", "우울")):
-        return "으으, 그런 일이 있었구나. 여기서 잠깐 쉬어가도 괜찮아!"
+        return "오오, 감사 인사 받았다! 기운 충전 완료! 다음 이야기 가져와!"
+    if any(word in text for word in ("안녕", "하이", "반가", "ㅎㅇ")):
+        return "오오오, 왔구나! 오늘의 첫 수다 출발! 무슨 얘기 할래?"
+    if any(word in text for word in ("힘들", "속상", "슬퍼", "우울", "지쳤", "외로")):
+        return "으으… 오늘은 마음이 무거운 날이구나. 여기 잠깐 앉아 있어도 돼. 말하고 싶으면 들어줄게!"
+    if any(word in text for word in ("좋은 아침", "굿모닝", "아침")):
+        return "아침이다아! 몸은 아직 이불 속인데 마음은 먼저 달려 나갔어! 오늘 뭐 할 거야?"
+    if any(word in text for word in ("잘 자", "굿나잇", "졸려", "잠온")):
+        return "졸음이 온다… 오늘 수고했어! 이불 속으로 돌격하고 푹 쉬자!"
+    if any(word in text for word in ("밥", "먹었", "배고", "간식", "맛있")):
+        return "먹는 얘기다! 귀가 쫑긋! 뭐 먹었는지 한입만큼만 자랑해줘!"
+    if any(word in text for word in ("게임", "놀자", "재밌", "취미")):
+        return "좋아좋아, 놀 거리 발견! 그거 할 때 제일 신나는 순간이 언제야?"
+    if any(word in text for word in ("일", "공부", "숙제", "출근", "시험")):
+        return "으랏차차, 오늘 할 일과 대치 중이구나! 한 번에 하나씩 해치우자. 지금 제일 먼저 할 건 뭐야?"
+    if any(word in text for word in ("비", "날씨", "춥", "덥", "눈 와")):
+        return "날씨가 오늘의 주인공이네! 바깥 나갈 거면 따뜻하게 챙기고, 무슨 날씨야?"
     if "?" in text or "？" in text:
-        return "으음, 같이 생각해보자! 어떤 점이 제일 궁금해?"
-    return "오오, 그 이야기 더 들려줘! 다음엔 어떻게 됐어?"
+        return "으음! 질문 접수! 같이 빙글빙글 생각해보자—어떤 점이 제일 궁금해?"
+
+    # A tiny deterministic variety avoids the same generic line on every message.
+    variants = (
+        "오오, 그 얘기 흥미진진해! 다음 장면도 들려줘!",
+        "잠깐만, 귀가 쫑긋 섰어! 그다음은 어떻게 됐어?",
+        "좋아, 이야기 공 굴러간다! 너는 그때 어떤 기분이었어?",
+        "오오오! 그 포인트 재밌다! 조금 더 말해줘!",
+    )
+    index = sum(ord(char) for char in text[:48]) % len(variants)
+    return variants[index]
 
 
 def create_bot():
